@@ -284,16 +284,6 @@ class _NutritionPageState extends State<_NutritionPage> {
                                               .titleSmall,
                                         ),
                                       ),
-                                      if (!complete && !state.saved)
-                                        TextButton.icon(
-                                          onPressed: editing
-                                              ? cubit.recognize
-                                              : null,
-                                          icon: const Icon(
-                                            Icons.auto_awesome_outlined,
-                                          ),
-                                          label: const Text('AI gợi ý'),
-                                        ),
                                       IconButton(
                                         tooltip: 'Thêm thực phẩm',
                                         onPressed:
@@ -319,7 +309,7 @@ class _NutritionPageState extends State<_NutritionPage> {
                                     Text(
                                       complete
                                           ? 'Kiểm tra lượng nguyên liệu rồi bấm Tính calo.'
-                                          : 'Chọn loại thực phẩm và bổ sung gram còn thiếu.',
+                                          : 'Còn thiếu dữ liệu. Bấm AI bổ sung dữ liệu hoặc chọn loại thực phẩm và nhập gram.',
                                       style: Theme.of(context)
                                           .textTheme
                                           .bodySmall,
@@ -386,7 +376,7 @@ class _NutritionPageState extends State<_NutritionPage> {
                                   FocusScope.of(context).unfocus();
                                   cubit.confirmAll();
                                 }
-                              : null,
+                              : cubit.recognize,
                           child: Text(
                             state.busy
                                 ? 'Đang xử lý…'
@@ -396,7 +386,9 @@ class _NutritionPageState extends State<_NutritionPage> {
                                 ? 'Ước tính calo'
                                 : state.ready
                                 ? 'Lưu bữa ăn'
-                                : 'Tính calo',
+                                : complete
+                                ? 'Tính calo'
+                                : 'AI bổ sung dữ liệu',
                           ),
                         ),
                       ),
@@ -717,6 +709,11 @@ class _NutritionLineEditorState extends State<_NutritionLineEditor> {
             if (food == null || food.name != widget.line.name)
               Text(
                 food?.name ?? 'Chọn loại thực phẩm',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            if (widget.line.grams == null && widget.line.sourceQuantity != null)
+              Text(
+                'Theo công thức: ${widget.line.sourceQuantity}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
           ],

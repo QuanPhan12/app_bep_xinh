@@ -1,5 +1,29 @@
 # Ước tính calo — 27/11/2026
 
+## Nút chính khi chọn công thức — 03/12/2026
+
+Công thức có thể thiếu gram (quả/cái/muỗng/vừa đủ) hoặc thiếu foodId USDA.
+Trước đây nút chính Tính calo bị disabled ở trạng thái này và chỉ còn nút AI
+gợi ý nhỏ bên trên. Nay nút chính chuyển thành AI bổ sung dữ liệu, chạy cùng
+`NutritionCubit.recognize`/model/hạn mức hiện có; bỏ nút AI trùng ở đầu danh sách.
+Hiện lượng gốc Theo công thức ở dòng chưa có gram để người dùng biết cần đổi
+từ lượng nào; vẫn cho chọn thực phẩm và nhập gram thủ công.
+
+Khi đủ dữ liệu nút đổi thành Tính calo để người dùng kiểm tra/xác nhận; không
+tự xác nhận, không tự lưu. AI chưa bổ sung được thì vẫn giữ dòng chưa đủ, không
+coi là 0 calo hoặc hiển thị tổng thiếu. Không đổi schema/rules/provider/phép tính.
+Đây là sửa luồng thao tác, không bảo đảm AI tìm được mọi nguyên liệu/đơn vị.
+
+Xác minh: 16 test calo qua, gồm chọn công thức → bấm nút chính gọi AI → kiểm
+tra → tính; trường hợp AI chưa bổ sung được vẫn không tính/lưu tổng thiếu.
+Các layout sáng/tối, ngang, chữ lớn và bàn phím tiếp tục qua. Analyzer hai file
+UI/test sạch. Log `build/nutrition/recipe-action-tests.log`; không gọi provider
+thật hay ghi dữ liệu test lên production cho thay đổi presentation này.
+Web đã phát hành 03/12/2026, Hosting version `2ce5ded4c5ea4ffb`. Kiểm chứng
+hash app live/Android association khớp build; không phát hành rules.
+Báo cáo `build/nutrition-recipe-action-release.json`; log build/deploy/verify
+`build/nutrition/recipe-action-{build,deploy,verify}.log`. Localhost cần hot restart.
+
 ## Làm gọn giao diện theo phản hồi
 
 Màn chính chỉ giữ chọn ảnh/mô tả/công thức khi chưa có bữa; khi có bữa chỉ giữ

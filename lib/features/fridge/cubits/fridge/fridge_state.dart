@@ -75,9 +75,31 @@ class FridgeState extends Equatable {
             .where(
               (recipe) =>
                   _matchesFilter(recipe) &&
+                  recipe.ingredientIds.any(selectedIds.contains) &&
                   recipe.missingIngredients(selectedIds).length == 1,
             )
             .toList();
+
+  List<FridgeRecipe> get relatedRecipes {
+    if (selectedIds.isEmpty) return [];
+    final selected = selectedIds.toSet();
+    final related = recipes
+        .where(
+          (recipe) =>
+              _matchesFilter(recipe) &&
+              recipe.ingredientIds.any(selected.contains) &&
+              recipe.missingIngredients(selected).length > 1,
+        )
+        .toList();
+    related.sort((a, b) {
+      final missing = a
+          .missingIngredients(selected)
+          .length
+          .compareTo(b.missingIngredients(selected).length);
+      return missing != 0 ? missing : a.title.compareTo(b.title);
+    });
+    return related;
+  }
 
   FridgeState copyWith({
     FridgeStatus? status,

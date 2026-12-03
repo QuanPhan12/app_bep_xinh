@@ -234,6 +234,35 @@ void main() {
     });
   }
 
+  testWidgets(
+    'selecting one ingredient displays recipes missing several others',
+    (tester) async {
+      final cubit = FridgeCubit(service: createMockFridgeService());
+      await cubit.loadFridge();
+      await cubit.clearIngredients();
+      await cubit.toggleIngredient('tomato');
+      addTearDown(cubit.close);
+      await tester.pumpWidget(
+        host(
+          BlocProvider.value(
+            value: cubit,
+            child: const Scaffold(
+              body: SingleChildScrollView(child: FridgeRecipeSuggestions()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Món liên quan · ${cubit.state.relatedRecipes.length} món'),
+        findsOneWidget,
+      );
+      expect(find.text('Đậu hũ sốt cà chua'), findsOneWidget);
+      expect(find.textContaining('Cần thêm:'), findsWidgets);
+      expect(find.text('Nấu được ngay'), findsNothing);
+    },
+  );
+
   testWidgets('recipe filter updates displayed results', (tester) async {
     final cubit = FridgeCubit(service: createMockFridgeService());
     await cubit.loadFridge();

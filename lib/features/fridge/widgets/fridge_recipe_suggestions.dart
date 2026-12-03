@@ -28,6 +28,7 @@ class FridgeRecipeSuggestions extends StatelessWidget {
     builder: (context, state) {
       final ready = state.readyRecipes;
       final almostReady = state.almostReadyRecipes;
+      final related = state.relatedRecipes;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -53,7 +54,7 @@ class FridgeRecipeSuggestions extends StatelessWidget {
             ],
           ),
           SizedBox(height: 16.h(context)),
-          if (ready.isEmpty && almostReady.isEmpty)
+          if (ready.isEmpty && almostReady.isEmpty && related.isEmpty)
             Container(
               width: double.infinity,
               padding: EdgeInsets.all(20.w(context)),
@@ -84,6 +85,15 @@ class FridgeRecipeSuggestions extends StatelessWidget {
             ),
             SizedBox(height: 10.h(context)),
             _recipes(context, almostReady, state, missing: true),
+          ],
+          if (related.isNotEmpty) ...[
+            SizedBox(height: 20.h(context)),
+            Text(
+              'Món liên quan · ${related.length} món',
+              style: AppTextStyles.titleSmall,
+            ),
+            SizedBox(height: 10.h(context)),
+            _recipes(context, related, state, missing: true),
           ],
         ],
       );

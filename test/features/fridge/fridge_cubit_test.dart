@@ -85,6 +85,26 @@ void main() {
     },
   );
 
+  test('one selected ingredient shows related recipes even when several are missing', () async {
+    await cubit.clearIngredients();
+    await cubit.toggleIngredient('tomato');
+    expect(cubit.state.readyRecipes, isEmpty);
+    expect(
+      cubit.state.relatedRecipes.map((r) => r.id),
+      contains('tofu_tomato'),
+    );
+    for (final recipe in cubit.state.relatedRecipes) {
+      expect(recipe.ingredientIds, contains('tomato'));
+      expect(recipe.missingIngredients(['tomato']).length, greaterThan(1));
+    }
+    cubit.selectFilter(FridgeRecipeFilter.vegetarian);
+    expect(cubit.state.relatedRecipes.map((r) => r.id), ['tofu_tomato']);
+    cubit.selectFilter(FridgeRecipeFilter.quick);
+    expect(cubit.state.relatedRecipes.every((r) => r.minutes <= 15), isTrue);
+    await cubit.clearIngredients();
+    expect(cubit.state.relatedRecipes, isEmpty);
+  });
+
   test('quick and vegetarian filters apply to both recipe groups', () async {
     await cubit.toggleIngredient('beef');
     cubit.selectFilter(FridgeRecipeFilter.quick);

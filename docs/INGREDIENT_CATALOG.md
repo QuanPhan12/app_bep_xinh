@@ -9,6 +9,33 @@ Phiên bản dữ liệu: `2026-11-09.v1`, schema `1`, locale `vi-VN`.
 
 ## Phân loại
 
+### Tìm món liên quan trong Tủ lạnh — 03/12/2026
+
+Chọn một hoặc nhiều nguyên liệu hiển thị các món đã duyệt dùng ít nhất một
+nguyên liệu được chọn (phép hợp, không yêu cầu có đủ toàn bộ công thức).
+Giữ nhóm Nấu được ngay và Thiếu 1 nguyên liệu; bổ sung nhóm Món liên quan cho
+các món còn thiếu từ 2 nguyên liệu, xếp thiếu ít trước và ghi rõ Cần thêm.
+Không đưa món không trùng nguyên liệu vào bất kỳ nhóm nào. Bộ lọc nhanh/chay
+áp dụng cho cả ba nhóm; chưa chọn nguyên liệu thì không hiện gợi ý.
+
+Projection `FridgeRecipe.fromPublished` đối chiếu dòng custom với tên/alias
+chính xác, bỏ dấu và gộp khoảng trắng trong danh mục chung. Chỉ nhận khi khớp
+duy nhất, không đối chiếu gần đúng, không ghi lại nội dung bài hay thay đổi
+identity/đơn vị của công thức trong các luồng khác. Tên không có hoặc mơ hồ vẫn
+được báo còn thiếu, không tự coi là nguyên liệu có sẵn.
+
+Xác minh: 26 test Tủ lạnh qua, gồm chọn một nguyên liệu vẫn hiện món còn thiếu
+nhiều loại, lọc nhanh/chay, tên/alias không dấu và không hiện món không trùng
+nguyên liệu; widget test kiểm tra mục Món liên quan và danh sách Cần thêm.
+Analyzer `lib/features/fridge test/features/fridge` không có issue.
+Log kiểm thử: `build/fridge-filter-tests.log`.
+Web đã phát hành ngày 03/12/2026; hash app live và Android association khớp build.
+Chỉ deploy Hosting, không đổi rules hay dữ liệu Firestore. Báo cáo
+`build/fridge-filter-release.json`; log build/deploy/verify trong
+`build/fridge-filter-{build,deploy,verify}.log`. CLI đã release thành công;
+PowerShell trả mã 1 sau đó do npm in thông báo có phiên bản mới lên stderr,
+không phải lỗi phát hành; kiểm chứng live độc lập đã qua.
+
 ### Bổ sung tự động từ AI — 27/11/2026
 
 Nhận diện calo thành công sẽ tự tạo tên nguyên liệu chưa có ở

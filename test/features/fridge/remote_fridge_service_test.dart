@@ -97,6 +97,31 @@ void main() {
   );
 
   test(
+    'custom names and aliases match inventory without changing recipe contents',
+    () async {
+      final rows = published.single['ingredients'] as List;
+      final original = Map<String, dynamic>.from(rows.single as Map);
+      inventory.ids = ['egg'];
+      for (final name in ['  TRỨNG   GÀ ', 'TRUNG']) {
+        rows[0] = {...original, 'ingredientId': null, 'name': name};
+        final data = await create().fetchFridge();
+        expect(data.recipes.single.ingredientIds, ['egg']);
+        expect(
+          FridgeState(data: data, selectedIds: ['egg']).readyRecipes,
+          hasLength(1),
+        );
+        expect((rows[0] as Map)['ingredientId'], isNull);
+      }
+      rows[0] = {...original, 'ingredientId': null, 'name': 'Trứng vịt'};
+      final data = await create().fetchFridge();
+      final state = FridgeState(data: data, selectedIds: ['egg']);
+      expect(state.readyRecipes, isEmpty);
+      expect(state.almostReadyRecipes, isEmpty);
+      expect(state.relatedRecipes, isEmpty);
+    },
+  );
+
+  test(
     'failed write keeps confirmed inventory; unknown ids never get written',
     () async {
       inventory.ids = ['egg'];

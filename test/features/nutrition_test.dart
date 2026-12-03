@@ -69,6 +69,77 @@ class _ChatStore extends Fake implements DirectAiStore {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(configureTestTextStyles);
+  for (final resolves in [true, false]) {
+    testWidgets(
+      'recipe primary action fills missing data before confirmation ($resolves)',
+      (tester) async {
+        final repo = FakeNutritionRepository(), kitchen = kitchenFixture();
+        addTearDown(repo.journal.dispose);
+        addTearDown(() => disposeKitchen(kitchen));
+        var calls = 0;
+        repo.onRecognize = (lines) async {
+          calls++;
+          return resolves
+              ? lines
+                    .map(
+                      (l) => l.change(
+                        foodId:
+                            nutritionCatalogFixture().byIngredient['egg']!.id,
+                        grams: 100,
+                      ),
+                    )
+                    .toList()
+              : lines;
+        };
+        await tester.pumpWidget(
+          MultiRepositoryProvider(
+            providers: [
+              RepositoryProvider<NutritionRepository>.value(value: repo),
+              RepositoryProvider<NutritionPhotoPicker>.value(
+                value: FakeNutritionPhotos(),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: KitchenScope(
+                services: kitchen,
+                child: const NutritionScreen(recipeId: 'bo_ne_tieu_den'),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final cubit = tester
+            .element(find.text('Ước tính calo').first)
+            .read<NutritionCubit>();
+        expect(cubit.state.lines, isNotEmpty);
+        expect(cubit.state.ready, isFalse);
+        final action = find.widgetWithText(FilledButton, 'AI bổ sung dữ liệu');
+        expect(tester.widget<FilledButton>(action).onPressed, isNotNull);
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+        expect(calls, 1);
+        expect(cubit.state.ready, isFalse);
+        expect(cubit.state.total, isNull);
+        if (resolves) {
+          await tester.tap(find.widgetWithText(FilledButton, 'Tính calo'));
+          await tester.pumpAndSettle();
+          expect(cubit.state.ready, isTrue);
+          expect(
+            find.widgetWithText(FilledButton, 'Lưu bữa ăn'),
+            findsOneWidget,
+          );
+        } else {
+          expect(
+            find.widgetWithText(FilledButton, 'AI bổ sung dữ liệu'),
+            findsOneWidget,
+          );
+          expect(find.widgetWithText(FilledButton, 'Lưu bữa ăn'), findsNothing);
+        }
+        expect(await repo.journal.count(), 0);
+      },
+    );
+  }
   test(
     'nutrition catalog is bundled and loads through the production repository',
     () async {
