@@ -69,6 +69,145 @@ class _ChatStore extends Fake implements DirectAiStore {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(configureTestTextStyles);
+  for (final gemini in [true, false]) {
+    for (final validSelection in [true, false]) {
+      test(
+        'AI looks up full USDA catalog and caches validated references ($gemini/$validSelection)',
+        () async {
+          final catalog = nutritionCatalogFixture();
+          expect(catalog.aiFoods.map((f) => f.id), isNot(contains('171706')));
+          expect(
+            catalog
+                .referenceCandidates(['avocados raw California'])
+                .map((f) => f.id),
+            contains('171706'),
+          );
+          expect(catalog.referenceCandidates(['notarealfood_xyz']), isEmpty);
+          final auth = _Auth(),
+              user = _User(),
+              session = StubAuthService()..id = 'alice';
+          addTearDown(session.dispose);
+          when(() => auth.currentUser).thenReturn(user);
+          when(() => user.uid).thenReturn('alice');
+          var calls = 0;
+          final client = MockClient((request) async {
+            calls++;
+            final body = jsonDecode(request.body) as Map;
+            final input = jsonDecode(
+              gemini
+                  ? body['contents'].last['parts'].first['text'] as String
+                  : body['messages'].last['content'] as String,
+            ) as Map;
+            if (input.containsKey('lookups')) {
+              final candidates = input['lookups'][0]['candidates'] as List;
+              expect(candidates.map((f) => f['id']), contains('171706'));
+              expect(candidates.map((f) => f['id']), isNot(contains('171287')));
+            }
+            final answer = input.containsKey('lookups')
+                ? {
+                    'matches': [
+                      {
+                        'index': 0,
+                        'foodId': gemini
+                            ? (validSelection ? 171706 : 171287)
+                            : (validSelection ? '171706' : '171287'),
+                        'grams': 999,
+                        'kcal': 999,
+                      },
+                    ],
+                  }
+                : {
+                    'items': [
+                      {
+                        'id': 'line',
+                        'name': 'Bơ California',
+                        'foodId': null,
+                        'grams': 100,
+                        'queries': ['avocados raw California'],
+                      },
+                    ],
+                  };
+            return http.Response(
+              jsonEncode(
+                gemini
+                    ? {
+                        'candidates': [
+                          {
+                            'content': {
+                              'parts': [
+                                {'text': jsonEncode(answer)},
+                              ],
+                            },
+                          },
+                        ],
+                      }
+                    : {
+                        'choices': [
+                          {
+                            'message': {'content': jsonEncode(answer)},
+                          },
+                        ],
+                      },
+              ),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          });
+          addTearDown(client.close);
+          final jobs = FakeNutritionJobs(),
+              journal = MemoryKitchenRepository<NutritionEntry>();
+          addTearDown(journal.dispose);
+          final repo = DefaultNutritionRepository(
+            model: AiModelClient(
+              client: client,
+              auth: auth,
+              session: session,
+              loadConfig: () async => {
+                'enabled': true,
+                'provider': gemini ? 'gemini' : 'compatible',
+                'apiKey': 'test-only-key',
+                'model': 'shared',
+                'endpoint': gemini
+                    ? 'https://generativelanguage.googleapis.com'
+                    : 'https://example.test/v1',
+              },
+            ),
+            jobs: jobs,
+            journal: journal,
+          );
+          Future<List<NutritionLine>> recognize() => repo.recognize(
+            id: '0123456789abcdef0123456789abcdef',
+            text: 'Bơ California',
+            catalog: catalog,
+            ingredients: const [
+              NutritionLine(
+                id: 'line',
+                name: 'Bơ California',
+                grams: 50,
+                sourceQuantity: '50 g',
+              ),
+            ],
+          );
+          final line = (await recognize()).single;
+          expect(calls, 2);
+          expect(line.foodId, validSelection ? '171706' : null);
+          expect(line.grams, 50);
+          expect(line.confirmed, false);
+          if (validSelection) {
+            expect(
+              catalog.total([line.change(confirmed: true)]).kcal,
+              catalog.byId['171706']!.kcal / 2,
+            );
+          } else {
+            expect(catalog.valid(line), false);
+          }
+          expect((await recognize()).single.foodId, line.foodId);
+          expect(calls, 2);
+          expect(jobs.completed, 1);
+        },
+      );
+    }
+  }
   for (final resolves in [true, false]) {
     testWidgets(
       'recipe primary action fills missing data before confirmation ($resolves)',
@@ -89,7 +228,16 @@ void main() {
                       ),
                     )
                     .toList()
-              : lines;
+              : lines
+                    .map(
+                      (l) => NutritionLine(
+                        id: l.id,
+                        name: l.name,
+                        grams: 100,
+                        sourceQuantity: l.sourceQuantity,
+                      ),
+                    )
+                    .toList();
         };
         await tester.pumpWidget(
           MultiRepositoryProvider(
@@ -130,8 +278,23 @@ void main() {
             findsOneWidget,
           );
         } else {
+          expect(cubit.state.lines.every((l) => l.grams != null), isTrue);
+          expect(find.textContaining('Thiếu dữ liệu dinh dưỡng'), findsWidgets);
           expect(
-            find.widgetWithText(FilledButton, 'AI bổ sung dữ liệu'),
+            find.widgetWithText(FilledButton, 'Kiểm tra nguyên liệu'),
+            findsOneWidget,
+          );
+          await tester.tap(
+            find.widgetWithText(FilledButton, 'Kiểm tra nguyên liệu'),
+          );
+          await tester.pumpAndSettle();
+          expect(calls, 1);
+          expect(
+            find.byWidgetPredicate(
+              (w) =>
+                  w is TextField &&
+                  w.decoration?.labelText == 'Tìm thực phẩm',
+            ),
             findsOneWidget,
           );
           expect(find.widgetWithText(FilledButton, 'Lưu bữa ăn'), findsNothing);
@@ -376,7 +539,7 @@ void main() {
                     {
                       'id': 'image',
                       'name': 'Trứng',
-                      'foodId': egg.id,
+                      'foodId': gemini ? int.parse(egg.id) : egg.id,
                       'grams': 100,
                       'kcal': 999999,
                     },

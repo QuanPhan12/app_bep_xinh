@@ -19,6 +19,7 @@ class NutritionState {
   final MealSlot slot;
   final int servings, consumed, tab;
   final bool loading, busy, saved;
+  final bool aiReviewed;
   final String? error;
   const NutritionState({
     this.catalog,
@@ -34,6 +35,7 @@ class NutritionState {
     this.loading = true,
     this.busy = false,
     this.saved = false,
+    this.aiReviewed = false,
     this.error,
   });
   NutritionState change({
@@ -51,6 +53,7 @@ class NutritionState {
     bool? loading,
     bool? busy,
     bool? saved,
+    bool? aiReviewed,
     String? error,
   }) => NutritionState(
     catalog: catalog ?? this.catalog,
@@ -66,6 +69,7 @@ class NutritionState {
     loading: loading ?? this.loading,
     busy: busy ?? this.busy,
     saved: saved ?? this.saved,
+    aiReviewed: aiReviewed ?? this.aiReviewed,
     error: error,
   );
   bool get ready =>
@@ -203,6 +207,7 @@ class NutritionCubit extends Cubit<NutritionState> {
         servings: servings,
         consumed: 1,
         clearPhoto: true,
+        aiReviewed: false,
         description: '',
         lines: [
           for (final line in ingredients)
@@ -228,7 +233,7 @@ class NutritionCubit extends Cubit<NutritionState> {
     final image = await photos.pick(camera: camera);
     if (image != null && !isClosed) {
       _requestId = kitchenId();
-      emit(state.change(photo: image, lines: const []));
+      emit(state.change(photo: image, lines: const [], aiReviewed: false));
     }
   });
   void clearPhoto() {
@@ -281,6 +286,7 @@ class NutritionCubit extends Cubit<NutritionState> {
       emit(
         state.change(
           catalog: catalog,
+          aiReviewed: true,
           lines: result
               .map(
                 (l) => l.grams == null

@@ -88,6 +88,7 @@ class AiModelClient {
     Uint8List? image,
     String? mimeType,
     int maxTokens = 2048,
+    Duration requestTimeout = const Duration(seconds: 40),
   }) async {
     checkSession(expectedUid);
     if (image != null &&
@@ -180,7 +181,7 @@ class AiModelClient {
             },
             body: jsonEncode(body),
           )
-          .timeout(const Duration(seconds: 40));
+          .timeout(requestTimeout);
       checkSession(expectedUid);
       if (response.statusCode != 200) {
         throw AiChatFailure(

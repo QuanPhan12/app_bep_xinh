@@ -41,6 +41,79 @@ class _NutritionPage extends StatefulWidget {
 
 class _NutritionPageState extends State<_NutritionPage> {
   final _scroll = ScrollController();
+  final _lineKeys = <String, GlobalKey<_NutritionLineEditorState>>{};
+
+  Future<void> _reviewMissing(NutritionState state) async {
+    final line = state.lines.where((l) => !state.catalog!.valid(l)).firstOrNull;
+    if (line == null) return;
+    final cubit = context.read<NutritionCubit>();
+    if (state.catalog!.byId[line.foodId] == null) {
+      final food = await _chooseFood(
+        context,
+        state.catalog!,
+        query: line.name,
+        allowUnmapped: false,
+      );
+      if (!mounted || cubit.isClosed || food == null) return;
+      final index = cubit.state.lines.indexWhere((l) => l.id == line.id);
+      if (index >= 0) cubit.line(index, foodId: food.foodId);
+      return;
+    }
+    final editor = _lineKeys[line.id]?.currentState;
+    if (editor != null) {
+      await Scrollable.ensureVisible(
+        editor.context,
+        duration: const Duration(milliseconds: 200),
+        alignment: .25,
+      );
+      if (editor.mounted) editor.focusMissing();
+      return;
+    }
+    // Dòng ngoài viewport chưa có State; mở ô gram trực tiếp thay vì để nút không làm gì.
+    int? amount;
+    final grams = await showDialog<double>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          scrollable: true,
+          title: Text(line.name),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (line.sourceQuantity != null)
+                Text('Theo công thức: ${line.sourceQuantity}'),
+              TextField(
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(6),
+                ],
+                decoration: const InputDecoration(
+                  labelText: 'Khối lượng gram',
+                  suffixText: 'g',
+                ),
+                onChanged: (value) =>
+                    update(() => amount = int.tryParse(value)),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: amount != null && amount! > 0 && amount! <= 100000
+                  ? () => Navigator.pop(context, amount!.toDouble())
+                  : null,
+              child: const Text('Xác nhận'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || cubit.isClosed || grams == null) return;
+    final index = cubit.state.lines.indexWhere((l) => l.id == line.id);
+    if (index >= 0) cubit.line(index, grams: grams);
+  }
+
   @override
   void dispose() {
     _scroll.dispose();
@@ -309,6 +382,8 @@ class _NutritionPageState extends State<_NutritionPage> {
                                     Text(
                                       complete
                                           ? 'Kiểm tra lượng nguyên liệu rồi bấm Tính calo.'
+                                          : state.aiReviewed
+                                          ? 'AI chưa bổ sung đủ. Bấm Kiểm tra nguyên liệu để sửa dòng còn thiếu.'
                                           : 'Còn thiếu dữ liệu. Bấm AI bổ sung dữ liệu hoặc chọn loại thực phẩm và nhập gram.',
                                       style: Theme.of(context)
                                           .textTheme
@@ -316,7 +391,13 @@ class _NutritionPageState extends State<_NutritionPage> {
                                     ),
                                   for (var i = 0; i < state.lines.length; i++)
                                     _NutritionLineEditor(
-                                      key: ValueKey(state.lines[i].id),
+                                      key: _lineKeys.putIfAbsent(
+                                        state.lines[i].id,
+                                        () =>
+                                            GlobalKey<
+                                              _NutritionLineEditorState
+                                            >(),
+                                      ),
                                       line: state.lines[i],
                                       catalog: state.catalog!,
                                       enabled: editing,
@@ -376,6 +457,8 @@ class _NutritionPageState extends State<_NutritionPage> {
                                   FocusScope.of(context).unfocus();
                                   cubit.confirmAll();
                                 }
+                              : state.aiReviewed
+                              ? () => _reviewMissing(state)
                               : cubit.recognize,
                           child: Text(
                             state.busy
@@ -388,6 +471,8 @@ class _NutritionPageState extends State<_NutritionPage> {
                                 ? 'Lưu bữa ăn'
                                 : complete
                                 ? 'Tính calo'
+                                : state.aiReviewed
+                                ? 'Kiểm tra nguyên liệu'
                                 : 'AI bổ sung dữ liệu',
                           ),
                         ),
@@ -674,6 +759,15 @@ class _NutritionLineEditor extends StatefulWidget {
 }
 
 class _NutritionLineEditorState extends State<_NutritionLineEditor> {
+  final _gramFocus = FocusNode();
+  void focusMissing() {
+    if (widget.catalog.byId[widget.line.foodId] == null) {
+      widget.onFood();
+    } else {
+      _gramFocus.requestFocus();
+    }
+  }
+
   late final _grams = TextEditingController(
     text: widget.line.grams?.round().toString() ?? '',
   );
@@ -689,6 +783,7 @@ class _NutritionLineEditorState extends State<_NutritionLineEditor> {
   @override
   void dispose() {
     _grams.dispose();
+    _gramFocus.dispose();
     super.dispose();
   }
 
@@ -711,6 +806,13 @@ class _NutritionLineEditorState extends State<_NutritionLineEditor> {
                 food?.name ?? 'Chọn loại thực phẩm',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
+            if (widget.enabled && !widget.catalog.valid(widget.line))
+              Text(
+                food == null
+                    ? 'Thiếu dữ liệu dinh dưỡng · chạm tên để chọn'
+                    : 'Thiếu khối lượng gram',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             if (widget.line.grams == null && widget.line.sourceQuantity != null)
               Text(
                 'Theo công thức: ${widget.line.sourceQuantity}',
@@ -721,6 +823,7 @@ class _NutritionLineEditorState extends State<_NutritionLineEditor> {
       ),
     );
     final grams = TextField(
+      focusNode: _gramFocus,
       key: ValueKey('grams_${widget.line.id}'),
       controller: _grams,
       enabled: widget.enabled,

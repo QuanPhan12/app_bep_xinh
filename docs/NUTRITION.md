@@ -1,5 +1,41 @@
 # Ước tính calo — 27/11/2026
 
+## Có gram nhưng vẫn chưa tính được — 03/12/2026
+
+Gram và foodId là hai điều kiện độc lập. Lượt AI cũ chỉ chọn từ 64 thực phẩm
+thông dụng, nên có thể trả đủ gram nhưng không khớp foodId; đổi nhãn nút chưa
+giải quyết giới hạn đó. Nay khi chưa khớp, AI trả tối đa 3 từ khóa tiếng Anh,
+app tìm ứng viên trong toàn bộ 7.793 bản ghi USDA bundle, rồi cùng model/config
+chọn ID từ ứng viên của đúng dòng. Tìm theo token, chuẩn hóa số nhiều đơn giản;
+không tìm thấy thì giữ thiếu, không đoán thực phẩm thay thế hay tự tạo dinh dưỡng.
+
+Bước đối chiếu bổ sung chỉ chạy khi có ứng viên. Cả hai call trong cùng job/
+hạn mức và config snapshot; call đầu tối đa 25 giây, call sau tối đa 20 giây,
+tổng budget provider 45 giây. Chat giữ timeout mặc định 40 giây. Giữ gram đã
+có và tham chiếu người dùng đã chọn; không nhận gram/calo từ phản hồi đối chiếu.
+Cache lưu kết quả cuối đã kiểm tra, retry không gọi lại provider hay mất ID
+tham chiếu ngoài danh sách 64. Danh mục chung vẫn chỉ lưu tên nguyên liệu.
+Chuẩn hóa foodId AI trả dạng số nguyên hoặc chuỗi sang ID chuỗi trước khi đối
+chiếu whitelist; không bỏ tham chiếu hợp lệ chỉ vì JSON trả 171287 thay vì "171287".
+
+Sau AI, mỗi dòng thiếu hiện lý do: Thiếu dữ liệu dinh dưỡng hoặc Thiếu khối
+lượng gram. Nút chính chuyển thành Kiểm tra nguyên liệu khi còn thiếu; mở
+chọn nguồn cho dòng đầu tiên hoặc focus ô gram. Dòng ngoài viewport vẫn mở
+chọn nguồn được; nếu thiếu gram và chưa có widget thì mở dialog nhập gram.
+Không tự gọi AI lần nữa.
+Chỉ đủ mọi dòng mới hiện Tính calo; vẫn cần người dùng xác nhận trước tính/lưu.
+Đổi công thức/ảnh/reset bắt đầu lại trạng thái kiểm tra. Không đổi Firestore schema/rules.
+
+Xác minh: 25 test calo/Chat AI qua; có tra cứu tham chiếu ngoài 64 trên cả hai
+protocol, từ chối ID không thuộc ứng viên của dòng, chỉ tính từ USDA, giữ gram,
+cache không gọi lại, ID số/chuỗi và UI đủ gram nhưng thiếu foodId. Analyzer
+phần thay đổi sạch. Chưa gọi provider thật cho luồng tra cứu mới; kiểm thử HTTP
+dùng phản hồi mô phỏng và dữ liệu USDA thật. Log `build/nutrition/reference-lookup-tests.log`.
+Web đã phát hành ngày 03/12/2026, Hosting `dcac7b6b8b4b65ed`; hash app live và
+Android association khớp build. Chỉ deploy Hosting. Báo cáo
+`build/nutrition-reference-lookup-release.json`; log build/deploy/verify
+`build/nutrition/reference-lookup-{build,deploy,verify}.log`.
+
 ## Nút chính khi chọn công thức — 03/12/2026
 
 Công thức có thể thiếu gram (quả/cái/muỗng/vừa đủ) hoặc thiếu foodId USDA.

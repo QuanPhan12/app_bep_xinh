@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../kitchen/models/kitchen_entry.dart';
+import '../../../core/utils/search_utils.dart';
 
 class NutritionFood {
   final String id, name, description;
@@ -144,6 +145,57 @@ class NutritionCatalog {
       );
   List<NutritionFood> get aiFoods =>
       foods.where((f) => f.ingredientId != null).toList();
+  late final _searchText = {
+    for (final food in foods)
+      food.id: searchKey('${food.name} ${food.description}')
+          .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+          .trim(),
+  };
+  static Set<String> _referenceWords(String text) =>
+      searchKey(text)
+          .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+          .split(' ')
+          .where((t) => t.isNotEmpty)
+          .map((t) {
+            if (t.length > 4 && t.endsWith('ies')) {
+              return '${t.substring(0, t.length - 3)}y';
+            }
+            if (t.length > 4 && t.endsWith('oes')) {
+              return t.substring(0, t.length - 2);
+            }
+            if (t.length > 3 && t.endsWith('s') && !t.endsWith('ss')) {
+              return t.substring(0, t.length - 1);
+            }
+            return t;
+          })
+          .toSet();
+  late final _searchWords = {
+    for (final entry in _searchText.entries)
+      entry.key: _referenceWords(entry.value),
+  };
+
+  /// Tìm ứng viên trong dữ liệu thật; AI chỉ chọn ID, không tạo số dinh dưỡng.
+  List<NutritionFood> referenceCandidates(Iterable<String> queries) {
+    final result = <String, NutritionFood>{};
+    for (final query in queries.take(3)) {
+      final terms = _referenceWords(query);
+      if (terms.isEmpty || terms.length > 10) continue;
+      final matches = foods.where((food) {
+        final words = _searchWords[food.id]!;
+        return terms.every(words.contains);
+      }).toList();
+      // Mô tả ngắn thường là thực phẩm đơn; vẫn gửi đủ mô tả sống/chín cho AI chọn.
+      matches.sort(
+        (a, b) =>
+            _searchText[a.id]!.length.compareTo(_searchText[b.id]!.length),
+      );
+      for (final food in matches.take(8)) {
+        result[food.id] = food;
+      }
+    }
+    return result.values.take(16).toList();
+  }
+
   bool valid(NutritionLine line) =>
       line.foodId != null &&
       byId.containsKey(line.foodId) &&
